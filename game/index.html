@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wordforge — forge words from the rack</title>
+<style>
+  :root {
+    --bg: #191410;
+    --panel: #241c16;
+    --panel2: #2e241b;
+    --ink: #f5ead6;
+    --muted: #c9b18c;
+    --gold: #f2b234;
+    --gold-deep: #c77f0a;
+    --green: #7dd87d;
+    --red: #ff7a6e;
+    --tile: #f7e8c8;
+    --tile-ink: #2b1d0e;
+    --line: #4a3823;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: Georgia, 'Times New Roman', serif; }
+  body { display: flex; flex-direction: column; min-height: 100vh; }
+  .hidden { display: none !important; }
+
+  /* ---- HUD ---- */
+  header {
+    display: flex; align-items: center; gap: 18px;
+    padding: 12px 22px; background: #120d09; border-bottom: 3px solid var(--gold-deep);
+  }
+  .logo { font-size: 30px; font-weight: bold; letter-spacing: 2px; color: var(--gold); }
+  .logo small { display: block; font-size: 12px; letter-spacing: 3px; color: var(--muted); font-weight: normal; }
+  .hud { display: flex; gap: 22px; margin-left: auto; align-items: center; }
+  .hud-box { text-align: center; min-width: 86px; }
+  .hud-box .label { font-size: 11px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  .hud-box .big { font-size: 28px; font-weight: bold; line-height: 1.1; }
+  #hud-time.low { color: var(--red); }
+  .target-wrap { min-width: 170px; }
+  .target-bar { height: 12px; background: #3a2c1c; border-radius: 6px; overflow: hidden; margin-top: 4px; }
+  #hud-target-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold-deep), var(--gold)); transition: width .3s; }
+  #btn-mute { background: none; border: 1px solid var(--line); color: var(--muted);
+    border-radius: 6px; padding: 6px 10px; cursor: pointer; font-size: 13px; }
+
+  /* ---- Play area ---- */
+  #play-area { flex: 1; display: flex; gap: 20px; padding: 20px 22px; max-width: 1240px; width: 100%; margin: 0 auto; }
+  .left { flex: 1 1 62%; display: flex; flex-direction: column; gap: 16px; }
+  .right { flex: 1 1 38%; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 18px; }
+  .right h2 { margin: 0 0 4px; font-size: 18px; color: var(--gold); letter-spacing: 1px; }
+  #found-count { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+  #found-list { list-style: none; margin: 0; padding: 0; }
+  #found-list li { display: flex; gap: 10px; align-items: baseline; padding: 7px 2px;
+    border-bottom: 1px solid #3a2c1c; font-size: 19px; }
+  .found-word { font-weight: bold; letter-spacing: 2px; }
+  .found-note { color: var(--gold); font-size: 13px; font-style: italic; }
+  .found-points { margin-left: auto; color: var(--green); font-weight: bold; }
+
+  .rack-label { font-size: 13px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  #rack { display: flex; gap: 12px; margin-top: 14px; }
+  .tile { position: relative; width: 84px; height: 96px; border: none; border-radius: 12px;
+    background: linear-gradient(180deg, var(--tile), #e8cf9e); color: var(--tile-ink);
+    cursor: pointer; box-shadow: 0 4px 0 #a97e35, 0 6px 12px rgba(0,0,0,.45);
+    transition: transform .08s, box-shadow .08s; font-family: inherit; }
+  .tile:hover { transform: translateY(-3px); }
+  .tile.picked { transform: translateY(10px); opacity: .35; box-shadow: 0 1px 0 #a97e35; }
+  .tile .letter { display: block; font-size: 44px; font-weight: bold; line-height: 1; margin-top: 14px; }
+  .tile .value { position: absolute; right: 8px; bottom: 6px; font-size: 14px; color: #7a5a22; font-weight: bold; }
+  .tile.echo { background: linear-gradient(180deg, #ffe9a8, #f2b234); outline: 3px solid var(--gold);
+    box-shadow: 0 0 18px rgba(242,178,52,.75), 0 4px 0 #a97e35; }
+  .tile .echo-tag { position: absolute; top: -11px; left: 50%; transform: translateX(-50%);
+    background: var(--gold); color: #2b1d0e; font-size: 10px; font-weight: bold;
+    letter-spacing: 1px; padding: 2px 7px; border-radius: 8px; white-space: nowrap; }
+
+  #current-word { min-height: 64px; background: var(--panel); border: 2px dashed var(--line);
+    border-radius: 10px; display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+  .slot { font-size: 34px; font-weight: bold; color: var(--gold); letter-spacing: 2px; }
+  .slot-hint { color: var(--muted); font-size: 16px; font-style: italic; }
+  .message { min-height: 30px; font-size: 20px; font-weight: bold; }
+  .message.good { color: var(--green); }
+  .message.bad { color: var(--red); }
+
+  .controls { display: flex; gap: 12px; }
+  .btn { flex: 1; padding: 14px 10px; font-size: 18px; font-weight: bold; letter-spacing: 1px;
+    border-radius: 10px; border: none; cursor: pointer; font-family: inherit; }
+  .btn-submit { background: var(--gold); color: #2b1d0e; }
+  .btn-submit:hover { background: #ffc95e; }
+  .btn-ghost { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); }
+  .keys-hint { color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .keys-hint b { color: var(--ink); }
+
+  /* ---- Overlays: title / round end / game over ---- */
+  .overlay { position: fixed; inset: 0; background: rgba(12, 8, 5, .88);
+    display: flex; align-items: center; justify-content: center; z-index: 10; padding: 20px; }
+  .card { background: var(--panel); border: 2px solid var(--gold-deep); border-radius: 16px;
+    max-width: 760px; width: 100%; padding: 28px 34px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .card h1 { margin: 0 0 4px; font-size: 46px; color: var(--gold); letter-spacing: 3px; text-align: center; }
+  .card .tagline { text-align: center; color: var(--muted); font-size: 17px; margin: 0 0 18px; font-style: italic; }
+  .rules { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 26px; font-size: 16.5px; line-height: 1.45; }
+  .rules p { margin: 0; }
+  .rules b { color: var(--gold); }
+  .rules .wide { grid-column: 1 / -1; }
+  .twist { margin-top: 16px; background: #3a2a10; border: 1px solid var(--gold);
+    border-radius: 10px; padding: 12px 16px; font-size: 17px; line-height: 1.5; }
+  .twist b { color: var(--gold); }
+  .card .cta { display: block; margin: 20px auto 0; padding: 15px 46px; font-size: 21px;
+    font-weight: bold; letter-spacing: 2px; background: var(--gold); color: #2b1d0e;
+    border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
+  .card .cta:hover { background: #ffc95e; }
+  .card .fine { text-align: center; color: var(--muted); font-size: 13.5px; margin-top: 12px; }
+  .big-score { font-size: 64px; font-weight: bold; color: var(--gold); text-align: center; line-height: 1; }
+  .stat-row { display: flex; justify-content: center; gap: 40px; margin: 16px 0 6px; font-size: 18px; }
+  .stat-row b { color: var(--gold); }
+  .card h2 { text-align: center; color: var(--gold); letter-spacing: 2px; margin: 0 0 8px; font-size: 30px; }
+  #over-list { list-style: none; margin: 10px auto 0; padding: 0; max-width: 420px; max-height: 215px; overflow: hidden; }
+  #over-list li { display: flex; gap: 10px; padding: 4px 2px; border-bottom: 1px solid #3a2c1c; font-size: 17px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">WORDFORGE<small>FORGE WORDS · FIND THE HIDDEN ONE</small></div>
+  <div class="hud">
+    <div class="hud-box"><div class="label">Score</div><div class="big" id="hud-score">0</div></div>
+    <div class="hud-box"><div class="label">Round</div><div class="big" id="hud-round">Round 1 / 3</div></div>
+    <div class="hud-box target-wrap"><div class="label"><span id="hud-target">Target 120</span></div>
+      <div class="target-bar"><div id="hud-target-fill"></div></div></div>
+    <div class="hud-box"><div class="label">Time</div><div class="big" id="hud-time">1:15</div></div>
+    <button id="btn-mute" type="button">Sound: on</button>
+  </div>
+</header>
+
+<main id="play-area">
+  <section class="left">
+    <div>
+      <div class="rack-label">Your rack — every rack hides one 7-letter word</div>
+      <div id="rack" role="group" aria-label="letter rack"></div>
+    </div>
+    <div id="current-word" aria-live="polite"></div>
+    <div class="message" id="message" role="status" aria-live="polite"></div>
+    <div class="controls">
+      <button class="btn btn-submit" id="btn-submit" type="button">FORGE WORD ⏎</button>
+      <button class="btn btn-ghost" id="btn-clear" type="button">Clear</button>
+      <button class="btn btn-ghost" id="btn-shuffle" type="button">Shuffle</button>
+    </div>
+    <p class="keys-hint"><b>Keyboard:</b> type letters to pick tiles · <b>Enter</b> forge word ·
+      <b>Backspace</b> take a letter back · <b>Esc</b> clear &nbsp;|&nbsp;
+      <b>Mouse:</b> click tiles, then FORGE WORD.</p>
+  </section>
+  <aside class="right">
+    <h2>WORDS FORGED</h2>
+    <p id="found-count">0 words this round</p>
+    <ul id="found-list"></ul>
+  </aside>
+</main>
+
+<!-- Title screen + how-to-play -->
+<div class="overlay" id="screen-title">
+  <div class="card">
+    <h1>WORDFORGE</h1>
+    <p class="tagline">Seven letters. Three rounds. One hidden word in every rack.</p>
+    <div class="rules">
+      <p><b>Forge words:</b> click or type rack letters to build a word of 3+ letters, then press FORGE WORD (Enter).</p>
+      <p><b>Score:</b> letter values + a length bonus. Longer words pay much more.</p>
+      <p><b>Chain:</b> a word sharing a letter with your last word earns +15.</p>
+      <p><b>Echo:</b> the glowing gold tile doubles any word it is used in.</p>
+      <p class="wide"><b>Words are checked against the game's own wordbook</b> of common English words — if it is not in the book, it does not score.</p>
+    </div>
+    <div class="twist"><b>The twist:</b> every rack is the shuffled letters of one hidden
+      7-letter word. Find it and you score double points + 100 bonus — and a
+      fresh rack is dealt on the spot. Three rounds, rising targets, one timer
+      each. Beat the target before time runs out!</div>
+    <button class="cta" id="btn-start" type="button">START FORGING</button>
+    <p class="fine">Keyboard: type letters · Enter forge · Backspace undo · Esc clear &nbsp;|&nbsp; Mouse: click tiles &amp; buttons</p>
+  </div>
+</div>
+
+<!-- Round end -->
+<div class="overlay hidden" id="screen-roundend">
+  <div class="card">
+    <h2>ROUND OVER</h2>
+    <div class="big-score"><span id="roundend-score">0</span></div>
+    <p class="tagline">points this round · target was <span id="roundend-target">0</span></p>
+    <p class="tagline" id="roundend-note"></p>
+    <button class="cta" id="btn-next" type="button">NEXT ROUND</button>
+  </div>
+</div>
+
+<!-- Game over -->
+<div class="overlay hidden" id="screen-over">
+  <div class="card">
+    <h2>GAME OVER</h2>
+    <div class="big-score"><span id="over-score">0</span></div>
+    <p class="tagline">final score</p>
+    <div class="stat-row">
+      <span>Words forged: <b id="over-words">0</b></span>
+      <span>Best word: <b id="over-best">—</b></span>
+    </div>
+    <ul id="over-list"></ul>
+    <button class="cta" id="btn-again" type="button">PLAY AGAIN</button>
+    <p class="fine">Press Enter to play again</p>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
